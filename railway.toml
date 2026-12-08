@@ -1,3 +1,7 @@
+# 注意：Railway 免费层文件系统为临时盘，data/（SQLite + 缓存）、logs/、report/ 会在重新部署时清空。
+# 如需持久化，请在 Railway 控制台为 /app/data 挂载 Volume。
+# 必填环境变量（Railway 控制台 Variables）：DASHSCOPE_API_KEY
+# 可选：EMAIL_*、LANGFUSE_*、NEWS_AGENT_DB_PATH、NEWS_AGENT_CACHE_PATH、NEWS_AGENT_LOG_DIR、PORT
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"

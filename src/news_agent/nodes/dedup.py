@@ -8,6 +8,10 @@ def similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio()
 
 
+def _normalize(title: str) -> str:
+    return title.strip().lower().replace(" ", "")
+
+
 def dedup_node(state: AgentState) -> dict:
     logger.info("开始文章去重...")
     start_time = datetime.now()
@@ -17,7 +21,7 @@ def dedup_node(state: AgentState) -> dict:
         logger.warning("没有可去重的文章。")
         return {"deduped_articles": []}
 
-    seen_titles = set()
+    seen_keys = []
     unique_articles = []
 
     for art in raw_articles:
@@ -25,9 +29,20 @@ def dedup_node(state: AgentState) -> dict:
         if not title:
             continue
 
-        if title not in seen_titles:
-            seen_titles.add(title)
-            unique_articles.append(art)
+        key = _normalize(title)
+        if not key:
+            continue
+
+        duplicate = False
+        for existing in seen_keys:
+            if key == existing or similarity(key, existing) >= 0.9:
+                duplicate = True
+                break
+        if duplicate:
+            continue
+
+        seen_keys.append(key)
+        unique_articles.append(art)
 
     cost = (datetime.now() - start_time).total_seconds()
     logger.info(

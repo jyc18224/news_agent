@@ -44,6 +44,47 @@ def init_db(db_path: str | Path | None = None) -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS articles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT,
+                summary TEXT,
+                category TEXT,
+                source TEXT,
+                published TEXT,
+                fetched_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_articles_fetched_at ON articles(fetched_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                node TEXT NOT NULL,
+                status TEXT NOT NULL,
+                duration_ms INTEGER,
+                prompt_tokens INTEGER,
+                completion_tokens INTEGER,
+                total_tokens INTEGER,
+                error_message TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_steps_task ON steps(task_id)
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -125,5 +166,123 @@ def get_task_run(task_id: str, db_path: str | Path | None = None) -> dict | None
             (task_id,),
         ).fetchone()
         return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def upsert_articles(articles: list[dict], db_path: str | Path | None = None) -> int:
+    """按 url 唯一键写入文章索引，重复则忽略，返回新增条数。"""
+    if not articles:
+        return 0
+    init_db(db_path)
+    conn = get_connection(db_path)
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    inserted = 0
+    try:
+        for art in articles:
+            url = (art.get("link") or art.get("url") or "").strip()
+            title = art.get("title", "").strip()
+            if not url or not title:
+                continue
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO articles (
+                    url, title, content, summary, category, source, published, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    url,
+                    title,
+                    art.get("content", ""),
+                    art.get("summary", ""),
+                    art.get("category", ""),
+                    art.get("source", ""),
+                    art.get("published", ""),
+                    fetched_at,
+                ),
+            )
+            inserted += cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return inserted
+
+
+def search_articles(
+    db_path: str | Path | None = None, max_candidates: int = 500
+) -> list[dict]:
+    """返回最近入库的文章候选集（含历史），供主题检索评分排序。"""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT url, title, content, summary, category, source, published, fetched_at
+            FROM articles
+            ORDER BY fetched_at DESC, id DESC
+            LIMIT ?
+            """,
+            (max_candidates,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def save_step(
+    *,
+    task_id: str,
+    node: str,
+    status: str,
+    duration_ms: int | None = None,
+    prompt_tokens: int | None = None,
+    completion_tokens: int | None = None,
+    total_tokens: int | None = None,
+    error_message: str | None = None,
+    db_path: str | Path | None = None,
+) -> None:
+    init_db(db_path)
+    created_at = datetime.now(timezone.utc).isoformat()
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO steps (
+                task_id, node, status, duration_ms, prompt_tokens,
+                completion_tokens, total_tokens, error_message, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                task_id,
+                node,
+                status,
+                duration_ms,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                error_message,
+                created_at,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def list_steps(task_id: str, db_path: str | Path | None = None) -> list[dict]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT node, status, duration_ms, prompt_tokens, completion_tokens,
+                   total_tokens, error_message, created_at
+            FROM steps
+            WHERE task_id = ?
+            ORDER BY id ASC
+            """,
+            (task_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
     finally:
         conn.close()

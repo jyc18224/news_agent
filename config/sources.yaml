@@ -25,3 +25,4 @@ config:
   max_articles_per_source: 5
   timeout_seconds: 10
   user_agent: "NewsDigestAgent/1.0"
+  max_concurrency: 5

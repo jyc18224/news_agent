@@ -38,29 +38,24 @@ def capture_run_trace(
     status: str,
     error_message: str | None = None,
 ) -> None:
+    """上报一次任务运行到 Langfuse（langfuse v3+/v4 使用 start_observation API）。"""
     langfuse = get_langfuse()
     if langfuse is None:
         return
 
     try:
-        langfuse.trace(
+        span = langfuse.start_observation(
             name="news-agent",
-            session_id=task_id,
-            input={
-                "query": user_input,
-                "intent": intent,
-            },
+            input={"query": user_input, "intent": intent},
             output={
                 "status": status,
                 "duration_ms": duration_ms,
                 "report_preview": model_output[:500],
                 "error": error_message,
             },
-            metadata={
-                "source": "news_agent",
-                "task_id": task_id,
-            },
+            metadata={"source": "news_agent", "task_id": task_id},
         )
+        span.end()
         langfuse.flush()
     except Exception as exc:
         logger.warning("Failed to capture Langfuse trace: %s", exc)

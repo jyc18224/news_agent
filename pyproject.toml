@@ -14,8 +14,11 @@ dependencies = [
     "pytz>=2026.2",
     "fastapi>=0.115.0",
     "uvicorn>=0.30.0",
-    "langfuse>=2.0.0",
+    "langfuse>=4.0.0,<5",
 ]
+
+[project.scripts]
+news-agent = "news_agent.cli:main"
 
 [build-system]
 requires = ["hatchling"]

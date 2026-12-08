@@ -1,25 +1,22 @@
-import os
 from datetime import datetime
 from typing import List, Dict
 from collections import defaultdict
-from openai import OpenAI
 
 from ..utils.cache import (
     get_summary_cache,
     get_category_summary_cache,
     set_summary_cache,
+    set_category_summary_cache,
 )
 from ..utils.logger import logger
+from ..utils.llm import chat
 
-client = OpenAI(
-    api_key=os.getenv("DASHSCOPE_API_KEY"),
-    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-)
+MAX_CONTENT_CHARS = 2000
 
 
 def generate_summary(article: Dict) -> Dict:
     title = article.get("title", "").strip()
-    content = article.get("content", "").strip()
+    content = (article.get("content") or article.get("summary") or "").strip()
 
     cached = get_summary_cache(title)
     if cached:
@@ -31,16 +28,12 @@ def generate_summary(article: Dict) -> Dict:
     else:
         prompt = f"""请为以下新闻生成简洁摘要（20-50字）。
 标题：{title}
-正文：{content}
+正文：{content[:MAX_CONTENT_CHARS]}
 摘要："""
         try:
-            resp = client.chat.completions.create(
-                model="qwen-turbo",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.3,
-                max_tokens=150,
+            summary, _ = chat(
+                prompt, model="qwen-turbo", max_tokens=150, temperature=0.3
             )
-            summary = resp.choices[0].message.content.strip()
         except Exception as e:
             logger.error(f"摘要生成失败 '{title}': {e}")
             summary = title
@@ -84,14 +77,11 @@ def summarize_by_category(articles: List[Dict]) -> Dict:
 整合摘要："""
 
         try:
-            resp = client.chat.completions.create(
-                model="qwen-turbo",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.1,
-                max_tokens=500,
+            summary, _ = chat(
+                prompt, model="qwen-turbo", max_tokens=500, temperature=0.1
             )
-            summary = resp.choices[0].message.content.strip()
             category_summary[cat] = {"count": len(arts), "summary": summary}
+            set_category_summary_cache(cat, summary)
         except Exception as e:
             logger.error(f"分类汇总摘要失败 '{cat}': {e}")
             category_summary[cat] = {
@@ -118,6 +108,16 @@ def summarize_category_node(state: dict) -> dict:
 
 
 def extra_check_node(state: dict) -> dict:
-    count = len(state.get("classified_articles", []))
-    logger.info(f"触发额外校验节点：正在处理 {count} 篇文章。")
-    return state
+    start_time = datetime.now()
+    articles = state.get("classified_articles", [])
+    fixed = 0
+    for art in articles:
+        if not art.get("category"):
+            art["category"] = "其他"
+            fixed += 1
+
+    cost = (datetime.now() - start_time).total_seconds()
+    logger.info(
+        f"额外校验完成：共校验 {len(articles)} 篇，修正 {fixed} 篇 | 耗时: {cost:.2f}s"
+    )
+    return {"classified_articles": articles}

@@ -1,24 +1,21 @@
-import os
 from datetime import datetime
-from pathlib import Path
 from collections import defaultdict
-from openai import OpenAI
-from ..utils.logger import logger
 
-client = OpenAI(
-    api_key=os.getenv("DASHSCOPE_API_KEY"),
-    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-)
+from news_agent.config import PROJECT_ROOT
+from ..utils.logger import logger
+from ..utils.llm import chat
 
 
 def pick_editor_recommend(articles: list) -> str:
     if not articles:
         return "暂无推荐内容。"
 
+    # 上下文裁剪：只取前 15 篇，每条摘要截断到 100 字，避免 prompt 无界膨胀
     news_text = ""
-    for idx, art in enumerate(articles):
+    for idx, art in enumerate(articles[:15]):
+        summary = (art.get("summary") or "")[:100]
         news_text += (
-            f"{idx+1}. 标题：{art.get('title', '')}\n摘要：{art.get('summary', '')}\n\n"
+            f"{idx + 1}. 标题：{art.get('title', '')}\n摘要：{summary}\n\n"
         )
 
     prompt = f"""你是资深的新闻编辑。请从以下新闻列表中选出一条最有价值的新闻，并给出简洁的推荐理由（30-60字）。
@@ -30,13 +27,10 @@ def pick_editor_recommend(articles: list) -> str:
 {news_text}
 """
     try:
-        resp = client.chat.completions.create(
-            model="qwen-turbo",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
-            max_tokens=200,
+        recommendation, _ = chat(
+            prompt, model="qwen-turbo", max_tokens=200, temperature=0.3
         )
-        return resp.choices[0].message.content.strip()
+        return recommendation
     except Exception as e:
         logger.error(f"生成编辑推荐失败: {e}")
         return "无法生成推荐。"
@@ -72,11 +66,11 @@ def generate_markdown_report(state: dict) -> str:
     md += "---\n\n# 🎯 编辑推荐\n\n"
     md += pick_editor_recommend(articles) + "\n"
 
-    Path("report").mkdir(exist_ok=True)
-    filename = f"report/news_daily_{today}.md"
+    report_dir = PROJECT_ROOT / "report"
+    report_dir.mkdir(exist_ok=True)
+    filename = report_dir / f"news_daily_{today}.md"
     try:
-        with open(filename, "w", encoding="utf-8") as f:
-            f.write(md)
+        filename.write_text(md, encoding="utf-8")
         logger.info(f"Markdown 报告已生成：{filename}")
     except Exception as e:
         logger.error(f"保存报告文件失败: {e}")

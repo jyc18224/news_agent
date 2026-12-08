@@ -25,6 +25,7 @@ def clean_articles_node(state: AgentState) -> dict:
                 **art,
                 "title": clean_text(art.get("title", "")),
                 "summary": clean_text(art.get("summary", "暂无摘要")),
+                "content": clean_text(art.get("content", "")),
             }
         )
 

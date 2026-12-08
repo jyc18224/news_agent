@@ -9,5 +9,4 @@ services:
       - ./data:/app/data
       - ./report:/app/report
       - ./logs:/app/logs
-      - ./cache.json:/app/cache.json
     restart: unless-stopped
