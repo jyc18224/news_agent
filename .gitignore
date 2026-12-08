@@ -19,3 +19,17 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# WorkBuddy 本地工作区数据（记忆、计划等，不应提交）
+.workbuddy/
+
+# 测试与静态检查缓存
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage.*
+
+# 构建产物
+dist/
+build/
+*.egg-info/

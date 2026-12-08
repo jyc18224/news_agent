@@ -1077,7 +1077,7 @@ requires-dist = [
     { name = "aiohttp", specifier = "==3.13.5" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "feedparser", specifier = "==6.0.12" },
-    { name = "langfuse", specifier = ">=2.0.0" },
+    { name = "langfuse", specifier = ">=4.0.0,<5" },
     { name = "langgraph", specifier = "==1.1.10" },
     { name = "openai", specifier = "==2.30.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
